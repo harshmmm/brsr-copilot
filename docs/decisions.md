@@ -197,7 +197,7 @@ Every miss shared by both parsers was checked by hand and is a PDF/XBRL disagree
 
 ---
 
-## D013 — Find sections with rules, and keep whole pages (M2, 2026-12-01; page ranges awaiting review)
+## D013 — Find sections with rules, and keep whole pages (M2, 2026-12-01; page ranges confirmed)
 
 **Context.** Each LLM call needs the pages of one section: Section A, or Principle 3, 6 or 9. The filings differ. Some have contents pages, policy lists and assurance tables that repeat the headings. Bank of Baroda and Indian Bank include Hindi. IndusInd writes `P4:` instead of `Principle 4:`. Infosys puts its Section A heading in a table. Bank of Baroda FY 2025-26 has no detectable Principle 5 heading.
 
@@ -215,4 +215,4 @@ Every miss shared by both parsers was checked by hand and is a PDF/XBRL disagree
 
 **Corrected: Principle 9's last page.** The first version ended one page before the assurance match. That dropped a page of Principle 9 questions in four filings: SBI FY 2025-26, Coforge FY 2025-26 and both LTM filings. In SBI's case, the match was only a sentence saying that assurance had been done.
 
-**Result.** All 96 ranges were found, covering 719 pages (shared pages count once for each section), and none is flagged. 94 of them start at a heading; the other two are Infosys's Section A, which uses the fallback. A visual check of 12 unusual pages found no errors. That isn't an accuracy score: the rules were written while looking at these same 24 filings. Harsh will check all 96 before any LLM call, and the confirmed ranges will be saved as labels for a regression test.
+**Result.** All 96 ranges were found, covering 719 pages (shared pages count once for each section), and none is flagged. 94 of them start at a heading; the other two are Infosys's Section A, which uses the fallback. A visual check of 12 unusual pages found no errors. That isn't an accuracy score: the rules were written while looking at these same 24 filings. Harsh then reviewed all 96 ranges and confirmed them without corrections. They're saved in `eval/gold_labels/section_pages.csv`, taken from the draft Harsh reviewed. `tests/test_section_labels.py` fails if the finder's output changes. CI doesn't have the parsed corpus, so there it only checks that the label file is complete; the comparison runs locally. Because the reviewer saw the finder's answers, and the rules were built on the same filings, these labels catch regressions but don't measure accuracy on new filings.

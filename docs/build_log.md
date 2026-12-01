@@ -4,14 +4,14 @@ What has been built, milestone by milestone, with every decision and the reason 
 Full reasoning and measurements for each decision are in [decisions.md](decisions.md) (D001…);
 ideas and open questions are in [next.md](next.md). Update this file at the end of each step.
 
-**Status (2026-12-01):** M0 and M1 done. M2 step 1 (`xbrl_facts`) done; step 2 (section finder) built, and its 96 page ranges are waiting for Harsh's review. No LLM calls until they're confirmed.
+**Status (2026-12-01):** M0 and M1 done. M2 step 1 (`xbrl_facts`) done; step 2 (section finder) done, with all 96 page ranges confirmed by Harsh. Next: step 3, metrics and units.
 
 
 | Milestone | Scope | Status |
 |---|---|---|
 | M0 | Scaffold, filing manifest, CI, corpus | ✅ Done |
 | M1 | PDF parsing → silver, parser comparison | ✅ Done |
-| M2 | XBRL → `xbrl_facts`; LLM extraction → gold, with cache | 🔄 Step 1 of 6 done; step 2 awaiting review |
+| M2 | XBRL → `xbrl_facts`; LLM extraction → gold, with cache | 🔄 Steps 1–2 of 6 done |
 | M3 | Extraction evaluation against XBRL | ⏳ |
 | M4 | Chunking, embeddings, hybrid search, reranking, citations | ⏳ |
 | M5 | Q&A test set, router, retrieval and answer evaluation | ⏳ |
@@ -144,7 +144,7 @@ full run, parse only PDFs present on disk and list missing ones instead of faili
 ---
 
 ## Test and lint status
-100 tests pass; `ruff check` and `ruff format --check` are clean (M2 step 2).
+102 tests pass; `ruff check` and `ruff format --check` are clean (M2 step 2).
 
 ---
 
@@ -194,7 +194,7 @@ Not built: the Gemini provider (in `next.md`).
 - **Two traps covered by tests:** without `scale="-2"`, LTM's FY 2024-25 percentages would be 100
   times too big, and its turnover uses Indian digit grouping.
 
-### Step 2 — Section finder (built; page ranges awaiting review)
+### Step 2 — Section finder (done; page ranges confirmed)
 - **`parse/sections.py`**: finds the pages of Section A and Principles 3, 6 and 9 using heading
   order, with BRSR's standard question text as a fallback. It flags ranges that lack the content we
   need. No LLM and no XBRL.
@@ -211,9 +211,12 @@ Not built: the Gemini provider (in `next.md`).
   - Principle 9 ended a page early in four filings, so it now includes the page that mentions the
     assurance report.
   - Infosys was flagged only because it writes "differently-abled" with a hyphen.
-- **Checks:** 12 unusual pages were checked by eye, with no errors found. Harsh reviews all 96 next,
-  on a local page (gitignored `data/scratch/section_review/`) showing each range's first and last
-  page.
+- **Checks:** 12 unusual pages were checked by eye, with no errors found. Harsh then
+  reviewed all 96 on a local page (gitignored `data/scratch/section_review/`) showing each range's
+  first and last page, and confirmed them without corrections.
+- **Labels:** `eval/gold_labels/section_pages.csv`, taken from the reviewed draft. A test fails if
+  the finder's output changes. CI has no parsed corpus, so there it only checks that the label file
+  is complete.
 
 ---
 
