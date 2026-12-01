@@ -2,11 +2,14 @@
 
 from enum import StrEnum
 from pathlib import Path
-from typing import Annotated
+from typing import TYPE_CHECKING, Annotated, Any
 
 import typer
 
-from brsr.ingest.manifest import check_manifest, fill_hashes, read_manifest
+from brsr.ingest.manifest import ManifestRow, check_manifest, fill_hashes, read_manifest
+
+if TYPE_CHECKING:
+    from brsr.parse.silver import ParseReport
 
 app = typer.Typer(no_args_is_help=True, add_completion=False)
 
@@ -27,6 +30,41 @@ def _page_count(path: Path) -> int:
         return 0
     with pymupdf.open(path) as doc:
         return doc.page_count
+
+
+def _manifest_rows(
+    manifest: Path, doc_type: str, company: str | None, fy: str | None
+) -> list[ManifestRow]:
+    """Manifest rows of one type that match the filters; exits if invalid or none match."""
+    rows, problems = read_manifest(manifest)
+    if problems:
+        for p in problems:
+            typer.echo(f"  - {p}", err=True)
+        raise typer.Exit(1)
+    rows = [
+        r
+        for r in rows
+        if r.doc_type == doc_type and company in (None, r.company_id) and fy in (None, r.fy)
+    ]
+    if not rows:
+        typer.echo(f"No {doc_type} rows match the filters.", err=True)
+        raise typer.Exit(2)
+    return rows
+
+
+def _echo_above(bar: Any, line: str) -> None:
+    """Clear the progress bar's line, print `line`, then redraw the bar."""
+    typer.echo("\r\x1b[2K" + line)
+    bar.render_progress()
+
+
+def _print_report(report: "ParseReport") -> None:
+    typer.echo(f"Parsed {len(report.parsed)}, already up to date {len(report.skipped)}.")
+    for title, items in (("Missing", report.missing), ("Changed since hashed", report.changed)):
+        if items:
+            typer.echo(f"{title} ({len(items)}), not parsed:")
+            for item in items:
+                typer.echo(f"  - {item}")
 
 
 @app.callback()
@@ -79,19 +117,7 @@ def parse(
     else:
         from brsr.parse import pdf_pymupdf as mod
 
-    rows, problems = read_manifest(manifest)
-    if problems:
-        for p in problems:
-            typer.echo(f"  - {p}", err=True)
-        raise typer.Exit(1)
-    rows = [
-        r
-        for r in rows
-        if r.doc_type == "pdf" and company in (None, r.company_id) and fy in (None, r.fy)
-    ]
-    if not rows:
-        typer.echo("No PDF rows match the filters.", err=True)
-        raise typer.Exit(2)
+    rows = _manifest_rows(manifest, "pdf", company, fy)
 
     pages = {r.file_path: _page_count(manifest.parent / r.file_path) for r in rows}
     typer.echo(f"Parsing {len(rows)} PDF(s), {sum(pages.values())} pages, with {mod.version()}")
@@ -104,8 +130,7 @@ def parse(
     ) as bar:
 
         def log(line: str) -> None:
-            typer.echo("\r\x1b[2K" + line)  # clear the bar's line, print, then redraw the bar
-            bar.render_progress()
+            _echo_above(bar, line)
 
         report = parse_filings(
             rows,
@@ -118,9 +143,24 @@ def parse(
             log,
             done=lambda r: bar.update(pages[r.file_path]),
         )
-    typer.echo(f"Parsed {len(report.parsed)}, already up to date {len(report.skipped)}.")
-    for title, items in (("Missing", report.missing), ("Changed since hashed", report.changed)):
-        if items:
-            typer.echo(f"{title} ({len(items)}), not parsed:")
-            for item in items:
-                typer.echo(f"  - {item}")
+    _print_report(report)
+
+
+@app.command("parse-xbrl")
+def parse_xbrl_files(
+    company: Annotated[str | None, typer.Option(help="Only this NSE symbol.")] = None,
+    fy: Annotated[str | None, typer.Option(help="Only this financial year, e.g. 2024-25.")] = None,
+    manifest: Annotated[Path, typer.Option(help="Path to manifest.csv.")] = DEFAULT_MANIFEST,
+    silver: Annotated[Path, typer.Option(help="Silver directory.")] = DEFAULT_SILVER,
+) -> None:
+    """Load manifest XBRL files (plain and Inline) into silver xbrl_facts."""
+    from brsr.parse.xbrl import load_xbrl
+
+    rows = _manifest_rows(manifest, "xbrl", company, fy)
+    with typer.progressbar(length=len(rows), label="Files", show_pos=True, show_eta=True) as bar:
+
+        def log(line: str) -> None:
+            _echo_above(bar, line)
+
+        report = load_xbrl(rows, manifest.parent, silver, log, done=lambda _: bar.update(1))
+    _print_report(report)

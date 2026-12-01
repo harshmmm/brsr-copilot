@@ -4,13 +4,14 @@ What has been built, milestone by milestone, with every decision and the reason 
 Full reasoning and measurements for each decision are in [decisions.md](decisions.md) (D001…);
 ideas and open questions are in [next.md](next.md). Update this file at the end of each step.
 
-**Status (2026-11-25):** M0 and M1 done, plus a progress bar for `brsr parse`. Next: M2 plan (XBRL → `xbrl_facts`, LLM extraction → gold).
+**Status (2026-12-01):** M0 and M1 done. M2 plan approved; step 1 of 6 (`xbrl_facts`) done. Next: step 2, the section finder.
+
 
 | Milestone | Scope | Status |
 |---|---|---|
 | M0 | Scaffold, filing manifest, CI, corpus | ✅ Done |
 | M1 | PDF parsing → silver, parser comparison | ✅ Done |
-| M2 | XBRL → `xbrl_facts`; LLM extraction → gold, with cache | ⏳ |
+| M2 | XBRL → `xbrl_facts`; LLM extraction → gold, with cache | 🔄 Step 1 of 6 done |
 | M3 | Extraction evaluation against XBRL | ⏳ |
 | M4 | Chunking, embeddings, hybrid search, reranking, citations | ⏳ |
 | M5 | Q&A test set, router, retrieval and answer evaluation | ⏳ |
@@ -143,7 +144,7 @@ full run, parse only PDFs present on disk and list missing ones instead of faili
 ---
 
 ## Test and lint status
-65 tests pass; `ruff check` and `ruff format --check` are clean (end of M1).
+81 tests pass; `ruff check` and `ruff format --check` are clean (M2 step 1).
 
 ---
 
@@ -156,6 +157,42 @@ full run, parse only PDFs present on disk and list missing ones instead of faili
   disagreements, hybrid parsing.
 - `CLAUDE.md`: working rules added — keep this log updated each step; long-running commands
   show a progress bar; `python -m uv` on this laptop.
+
+---
+
+## M2 — XBRL facts and LLM extraction (2026-12-01 → )
+
+Approved plan: (1) `xbrl_facts`, (2) section finder, (3) metrics and units, (4) LLM client,
+(5) pilot on 3 filings, (6) full run. Two approvals are still needed along the way: Harsh confirms
+the 96 section page ranges before any LLM call, and sees the pilot results before the full run.
+
+### Decisions made with the plan
+| ID | Decision | Reason |
+|---|---|---|
+| D007 | Low-cost Claude API instead of a free tier; start with Haiku 5.5, $3 cap for M2 | The only usable Gemini text model in view allowed 20 requests/day, so 96 calls would take 5+ days. Haiku is estimated at about $0.35 for a full run. Harsh accepted that the project isn't fully free |
+| D008 | Store the boundary each filing declares | Defaulting to standalone would drop 5 of the 6 IT companies |
+| D009 | Add a request hash to the cache key | Otherwise a changed page range or prompt input would return an old answer |
+| D010 | Add gold columns; XBRL never supplies a gold value | Scoring gold against XBRL means nothing if XBRL filled it in |
+| D011 | Read "MtCO2e" as tonnes (PDF check pending, step 3) | Read as megatonnes, Infosys's Scope 2 would be 38.6 billion tonnes |
+
+`anthropic` added as a dependency; `.env.example`, CLAUDE.md and the brief updated to match.
+Not built: the Gemini provider (in `next.md`).
+
+### Step 1 — `xbrl_facts`
+- **`parse/xbrl.py`**: reads plain and Inline XBRL into one fact model, keeping each fact's period,
+  dimensions, unit, source text and exact converted value. It stops on Inline formats it doesn't
+  know, conflicting repeats, and a financial year that doesn't match the manifest.
+- **`brsr parse-xbrl`**: loads all 24 files with a progress bar. Missing or changed files are
+  listed, not fatal. It shares the manifest, progress-bar and report code with `brsr parse`.
+- **D012 — standard-library parser.** `xml.etree` reads all 24 files, so no XBRL dependency is
+  needed.
+- **Result:** 53,492 facts (30,411 numeric), no duplicates; a second run leaves the same total.
+- **Cross-check:** 396 of 405 numeric facts match between LTM's FY 2024-25 Inline file and the
+  prior-year values in its FY 2025-26 file. The other 9 aren't parser errors. In 4 of them the PDFs
+  show the FY 2025-26 XBRL is wrong, 2 are rounding, and 3 are unconfirmed (none is on the metric
+  list). Details in D012; what it means for scoring is in `next.md`.
+- **Two traps covered by tests:** without `scale="-2"`, LTM's FY 2024-25 percentages would be 100
+  times too big, and its turnover uses Indian digit grouping.
 
 ---
 

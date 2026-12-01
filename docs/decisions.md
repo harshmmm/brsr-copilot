@@ -166,3 +166,31 @@ Every miss shared by both parsers was checked by hand and is a PDF/XBRL disagree
 **Choice.** Treat `MtCO2e` as metric tonnes for this corpus. Keep `unit_raw` as printed, and flag the affected rows.
 
 **Still to do.** Check the PDFs that print this label before adding the rule to `units.py` (M2 step 3). Outside this corpus, the rule could be wrong by a factor of a million, so the flag stays.
+
+---
+
+## D012 — One XBRL fact table, read with Python's standard library (M2, 2026-12-01)
+
+**Context.** The corpus has 23 plain XBRL files across three taxonomy versions, plus one Inline XBRL file (D004). Inline XBRL stores the displayed text and the rules for converting it: LTM's FY 2024-25 turnover is `3,80,08,10,09,632`, and a turnover rate is `14.06` with `scale="-2"`. Plain files store the same kind of rate as a fraction, such as `0.1339`.
+
+**Options.** (1) Use a full XBRL processor such as Arelle: it validates against the taxonomy, but it's a large new dependency. (2) Use `lxml`, which isn't in the stack. (3) Use `xml.etree` from the standard library.
+
+**Choice.** Option 3. It reads all 24 files. We need facts, periods, dimensions and units, not taxonomy validation.
+
+**Rules.**
+- `xbrl_facts` has one row per element, context and unit. It keeps the source text (`value_raw`), the exact converted value (`value`) and a float for queries (`value_num`).
+- Units are stored by what they measure (`GJ`, `GJ/INR`), not by the file's own unit ID.
+- Only the Inline formats found in the corpus are supported. An unknown format, sign, continuation, fraction or tuple is an error, because a guess could change a value without anyone noticing.
+- Exact repeats collapse into one row. Repeats with different values are an error.
+- The file's financial-year end must match the manifest. This catches a filing saved under the wrong year, but not one from the wrong company.
+- Files load in seconds, so every run replaces each partition instead of skipping unchanged files.
+
+**Result.** 53,492 facts from 24 files (30,411 numeric), with no duplicates. That's 51,221 plain facts plus 2,271 Inline facts (2,278 tags minus 7 exact repeats). A second run leaves the same 53,492 rows.
+
+**Cross-check.** LTM's FY 2024-25 Inline values were compared with the prior-year values in its FY 2025-26 plain file. Of 405 shared numeric facts, 396 match (164 of the 173 that aren't zero in the FY 2024-25 file). The stored values for the other 9 match their source tags:
+- **3 intensities:** both PDFs print the FY 2024-25 file's values (14.26, 2.86 and 0.022), but the FY 2025-26 XBRL has 13.81, 2.88 and 0.02162.
+- **2 revenue facts:** FY 2025-26 is rounded to the nearest million.
+- **1 water-stress intensity:** the FY 2025-26 XBRL says 9.52 kL per INR; both PDFs print 9.52 kL per crore.
+- **3 unconfirmed:** accounts payable, procurement cost, and a water-stress figure under a waste-intensity element. None is on the metric list.
+
+**What this means for M3.** XBRL is a strong answer key but not a perfect one. Prior-year values can disagree with the filing's own PDF, and intensity units can be wrong. See `next.md`.
