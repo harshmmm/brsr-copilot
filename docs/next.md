@@ -20,3 +20,16 @@ Things that are out of scope for the current milestone. Not commitments.
 - **Wrong-company check for XBRL.** The loader checks the financial year but not the company. Placeholder CINs (D002) and a symbol that exists only in the newest taxonomy mean there's no single ID to check across all files.
 - **XBRL scale errors in turnover and revenue (M3).** Found in 5 filings; don't edit the answer key. Section A turnover has the wrong scale in XBRL for Infosys FY 2025-26 (136592) and Indian Bank FY 2025-26 (77441.29), both tagged in INR but actually in crore, and Persistent FY 2024-25 (117280.21), actually in millions. `RevenueFromOperations` is 10 times too small for Axis FY 2024-25, 10 times too large for Bank of Baroda FY 2024-25 and Indian Bank FY 2025-26, and in millions for Persistent FY 2024-25. The turnover errors were checked against the printed turnover, and the revenue errors against printed energy divided by printed intensity. Reported intensities in those filings' XBRL carry the same errors, so calculating expected intensities from XBRL inputs (above) isn't safe for them.
 - **IndusInd FY 2024-25 energy unit (M2/M3).** The PDF and XBRL both say kJ (3,67,106 printed), but the FY 2025-26 PDF prints the same year as 3,67,105 in GJ. How to handle it is awaiting a decision.
+
+## Decisions waiting for Harsh (M2 step 3, asked 2026-12-01)
+No step 3 code is written until these are answered. The recommended answer is "A, A, drop".
+Once decided, move each one to `decisions.md`.
+
+1. **Intensities.** Filings divide by revenue from operations, not Section A turnover. Using turnover changes the result by more than 2% in 12 of 24 filings (Infosys +26% / +31%, Tech Mahindra +19% / +16%, Bank of Baroda -11% in both years, SBI -8% / -7%).
+   - **A (recommended):** extract the printed intensity, and let code convert it to a per-crore unit. If the unit is unclear, code compares total ÷ intensity with turnover, and accepts a scale only if exactly one is plausible. Otherwise the row is logged and left out of gold. Downsides: rounding (Coforge FY 2025-26's energy intensity is about 12% off), and Persistent FY 2025-26's row looks blank in the parsed text. It's also an exception to the CLAUDE.md rule that code calculates intensities, so CLAUDE.md would need updating. Turnover stays as its own metric.
+   - **B:** keep calculating from turnover. It won't match reported intensities, and it's a poor fit for Infosys and Tech Mahindra, which report on a consolidated basis.
+2. **IndusInd FY 2024-25 "kJ".**
+   - **A (recommended):** a correction for this filing only, in a small file listing the affected energy values, the unit to use and the FY 2025-26 PDF page that supports it (p. 24). Keep `unit_raw` as printed, flag the rows, and report them separately in M3, because the XBRL has the same error.
+   - **B:** use kJ as printed, which is a million times too small.
+   - **C:** leave those values out of gold.
+3. **CSR spend.** Recommended: drop it, leaving 25 metrics. A line-based search found it in Section A only for LTM, and XBRL has no total to check against. The search could miss a figure that's split across lines.
