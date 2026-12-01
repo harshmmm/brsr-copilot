@@ -159,13 +159,13 @@ Every miss shared by both parsers was checked by hand and is a PDF/XBRL disagree
 
 ---
 
-## D011 — Read "MtCO2e" as tonnes (M2, 2026-12-01; PDF check pending)
+## D011 — Read "MtCO2e" as tonnes (M2, 2026-12-01; checked against the PDFs)
 
 **Context.** 13 of the 23 plain XBRL files use the unit `MtCO2e`, and 13 use `tCO2e` (some files define both). `MtCO2e` usually means megatonnes, but Infosys reports FY 2024-25 Scope 2 as 38,586 `MtCO2e`. Read as megatonnes, that's 38.6 billion tonnes.
 
 **Choice.** Treat `MtCO2e` as metric tonnes for this corpus. Keep `unit_raw` as printed, and flag the affected rows.
 
-**Still to do.** Check the PDFs that print this label before adding the rule to `units.py` (M2 step 3). Outside this corpus, the rule could be wrong by a factor of a million, so the flag stays.
+**PDF check.** 12 filings report Scope 1 or Scope 2 in `MtCO2e` in XBRL: Bank of Baroda FY 2025-26, SBI FY 2025-26, and both years for Coforge, Federal Bank, Infosys, LTM and Tech Mahindra. In all 12, the PDF prints the Scope 1 and 2 totals as "Metric tonnes of CO2 equivalent", "Metric tonnes of CO2e equivalent" or "MT of CO2 equivalent". Outside this corpus, the rule could be wrong by a factor of a million, so the flag stays.
 
 ---
 

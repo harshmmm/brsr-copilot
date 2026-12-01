@@ -4,7 +4,7 @@ What has been built, milestone by milestone, with every decision and the reason 
 Full reasoning and measurements for each decision are in [decisions.md](decisions.md) (D001…);
 ideas and open questions are in [next.md](next.md). Update this file at the end of each step.
 
-**Status (2026-12-01):** M0 and M1 done. M2 step 1 (`xbrl_facts`) done; step 2 (section finder) done, with all 96 page ranges confirmed by Harsh. Next: step 3, metrics and units.
+**Status (2026-12-01):** M0 and M1 done. M2 step 1 (`xbrl_facts`) done; step 2 (section finder) done, with all 96 page ranges confirmed by Harsh. Step 3 (metrics and units): PDF checks done, waiting for three decisions from Harsh.
 
 
 | Milestone | Scope | Status |
@@ -173,7 +173,7 @@ the 96 section page ranges before any LLM call, and sees the pilot results befor
 | D008 | Store the boundary each filing declares | Defaulting to standalone would drop 5 of the 6 IT companies |
 | D009 | Add a request hash to the cache key | Otherwise a changed page range or prompt input would return an old answer |
 | D010 | Add gold columns; XBRL never supplies a gold value | Scoring gold against XBRL means nothing if XBRL filled it in |
-| D011 | Read "MtCO2e" as tonnes (PDF check pending, step 3) | Read as megatonnes, Infosys's Scope 2 would be 38.6 billion tonnes |
+| D011 | Read "MtCO2e" as tonnes (checked against the PDFs in step 3) | Read as megatonnes, Infosys's Scope 2 would be 38.6 billion tonnes |
 
 `anthropic` added as a dependency; `.env.example`, CLAUDE.md and the brief updated to match.
 Not built: the Gemini provider (in `next.md`).
@@ -217,6 +217,16 @@ Not built: the Gemini provider (in `next.md`).
 - **Labels:** `eval/gold_labels/section_pages.csv`, taken from the reviewed draft. A test fails if
   the finder's output changes. CI has no parsed corpus, so there it only checks that the label file
   is complete.
+
+### Step 3 — Metrics and units (PDF checks done; three decisions pending)
+- **"MtCO2e" means tonnes (D011):** confirmed on the Scope 1 and 2 rows of all 12 filings that use it.
+- **Intensities:** the filings divide by revenue from operations, not Section A turnover. Using
+  turnover would change the result by more than 2% in 12 of 24 filings, and by up to 31%
+  (Infosys FY 2025-26). A search of the four sections didn't find revenue from operations printed
+  as an amount.
+- **IndusInd FY 2024-25:** prints energy in kJ, but its FY 2025-26 filing prints the same year in GJ.
+- **CSR spend:** found in Section A only for LTM, and XBRL has no element for total CSR spend.
+- **XBRL scale errors:** turnover or revenue has the wrong scale in 5 filings (in `next.md` for M3).
 
 ---
 
