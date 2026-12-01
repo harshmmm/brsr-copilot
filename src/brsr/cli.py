@@ -164,3 +164,21 @@ def parse_xbrl_files(
 
         report = load_xbrl(rows, manifest.parent, silver, log, done=lambda _: bar.update(1))
     _print_report(report)
+
+
+@app.command()
+def sections(
+    silver: Annotated[Path, typer.Option(help="Silver directory.")] = DEFAULT_SILVER,
+) -> None:
+    """Find the pages of Section A and Principles 3, 6 and 9 in each parsed filing."""
+    from brsr.parse.sections import build_sections, load_pages
+
+    filings = load_pages(silver)
+    total = sum(len(pages) for pages in filings.values())
+    with typer.progressbar(length=total, label="Pages", show_pos=True, show_eta=True) as bar:
+
+        def log(line: str) -> None:
+            _echo_above(bar, line)
+
+        build_sections(filings, silver, log, done=bar.update)
+    typer.echo(f"Sections stored for {len(filings)} filing(s).")

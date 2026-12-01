@@ -33,7 +33,7 @@ tests/
 ## Commands (once set up)
 - On Harsh's laptop `uv` isn't on PATH: use `python -m uv …` in place of `uv …`.
 - `uv sync` · `uv run pytest` · `uv run ruff check . && uv run ruff format .`
-- `uv run brsr ingest|parse|extract|index` — pipeline stages (Typer CLI); parse with `--parser docling` (D006); `brsr parse-xbrl` loads `xbrl_facts`
+- `uv run brsr ingest|parse|extract|index` — pipeline stages (Typer CLI); parse with `--parser docling` (D006); `brsr parse-xbrl` loads `xbrl_facts`; `brsr sections` finds section page ranges (D013)
 - `uv run python eval/run_extraction.py` · `eval/run_retrieval.py` · `eval/run_router.py`
 - `uv run streamlit run app/streamlit_app.py`
 

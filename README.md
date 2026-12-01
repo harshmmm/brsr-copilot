@@ -20,6 +20,7 @@ cp .env.example .env   # add your ANTHROPIC_API_KEY (only needed for LLM steps)
 ```sh
 uv run brsr parse --parser docling   # PDFs -> data/silver/{pages,tables,parse_runs}
 uv run brsr parse-xbrl               # XBRL + Inline XBRL -> data/silver/xbrl_facts
+uv run brsr sections                 # page ranges of Section A, P3, P6, P9 -> data/silver/sections
 ```
 
 `parse` skips unchanged filings (keyed by file sha256 + parser version); `--force` reparses. `parse-xbrl` takes seconds, so it reloads every time. Long runs show a page-weighted progress bar with ETA.
@@ -41,7 +42,7 @@ All misses shared by both parsers are PDF/XBRL disagreements, verified by hand. 
 
 - [docs/brief.md](docs/brief.md) — problem, scope, metrics, milestones
 - [docs/build_log.md](docs/build_log.md) — what has been built, step by step, with reasons
-- [docs/decisions.md](docs/decisions.md) — design decisions D001–D012 with options and measurements
+- [docs/decisions.md](docs/decisions.md) — design decisions D001–D013 with options and measurements
 - [docs/next.md](docs/next.md) — open questions and parked ideas
 
 ## Development

@@ -194,3 +194,25 @@ Every miss shared by both parsers was checked by hand and is a PDF/XBRL disagree
 - **3 unconfirmed:** accounts payable, procurement cost, and a water-stress figure under a waste-intensity element. None is on the metric list.
 
 **What this means for M3.** XBRL is a strong answer key but not a perfect one. Prior-year values can disagree with the filing's own PDF, and intensity units can be wrong. See `next.md`.
+
+---
+
+## D013 — Find sections with rules, and keep whole pages (M2, 2026-12-01; page ranges awaiting review)
+
+**Context.** Each LLM call needs the pages of one section: Section A, or Principle 3, 6 or 9. The filings differ. Some have contents pages, policy lists and assurance tables that repeat the headings. Bank of Baroda and Indian Bank include Hindi. IndusInd writes `P4:` instead of `Principle 4:`. Infosys puts its Section A heading in a table. Bank of Baroda FY 2025-26 has no detectable Principle 5 heading.
+
+**Options.** (1) Ask an LLM to find the sections: it costs money, and errors are hard to trace. (2) Use the first matching heading, which picks up contents pages and policy lists. (3) Use heading rules that rely on document order, with standard BRSR question text as a fallback.
+
+**Choice.** Option 3, in `parse/sections.py`. It doesn't use an LLM or XBRL.
+- Start from the last "Section C" heading outside a table. Section B is the last one before it, and Section A the last one before that. Principles 1–9 must then follow Section C in order.
+- If a heading is missing, use the section's first standard question.
+- A range includes the page where the next section starts. Principle 9 ends on the first page that mentions the assurance report, or at the end of the file.
+- A range is flagged if content we need is missing, such as Scope 1 in Principle 6. Flagged ranges are kept for review.
+
+**Why whole pages.** Cutting at a heading could lose values if Docling gets a page's reading order wrong. The cost is some text from the neighbouring section. Prompts will name the metrics they want, and every value needs a source page.
+
+**Corrected: don't skip pages by their share of Hindi.** The M2 plan was to skip Hindi copies, and `next.md` suggested skipping the 332 pages with `devanagari_ratio` above 0.3. Of those, 116 are in Bank of Baroda FY 2025-26, which prints Hindi and English on the same page, including page 113, where its energy table starts. The finder removes Hindi characters when matching headings but never skips a page for containing Hindi. The separate Hindi copies, in Bank of Baroda FY 2024-25 and both Indian Bank filings, are left out because the English headings appear only in the English copies.
+
+**Corrected: Principle 9's last page.** The first version ended one page before the assurance match. That dropped a page of Principle 9 questions in four filings: SBI FY 2025-26, Coforge FY 2025-26 and both LTM filings. In SBI's case, the match was only a sentence saying that assurance had been done.
+
+**Result.** All 96 ranges were found, covering 719 pages (shared pages count once for each section), and none is flagged. 94 of them start at a heading; the other two are Infosys's Section A, which uses the fallback. A visual check of 12 unusual pages found no errors. That isn't an accuracy score: the rules were written while looking at these same 24 filings. Harsh will check all 96 before any LLM call, and the confirmed ranges will be saved as labels for a regression test.
