@@ -1,7 +1,7 @@
 # BRSR Disclosure Intelligence Copilot — Project Brief
 
 **Owner:** Harsh Malik · **Started:** 14 Nov 2026 · **Target ship date:** 11 Dec 2026
-**Repo:** `brsr-copilot` · **Runs on:** a laptop (no GPU), with free-tier LLMs only
+**Repo:** `brsr-copilot` · **Runs on:** a laptop (no GPU), with a low-cost LLM API (D007)
 
 ---
 
@@ -89,7 +89,7 @@ Mixed (routed to both, then combined):
 | Answer faithfulness | ≥ 0.90 | LLM-as-judge (checked by hand on 10 samples) |
 | Answers that include a citation | 100% | Rule check |
 | Routing accuracy | ≥ 90% | 20 labelled questions |
-| Cost to re-run | ₹0 and zero new LLM calls | Response cache keyed by file hash + prompt version |
+| Cost to re-run | ₹0 and zero new LLM calls | Response cache keyed by file hash, section, prompt version, model and request hash (D009). *The first run is paid but capped (D007).* |
 | Query latency | < 10 seconds on a laptop | Logged per query |
 
 ---
@@ -104,7 +104,7 @@ Mixed (routed to both, then combined):
             ┌──────────────▼──────────────────────▼───────────────┐
             │ SILVER: pages · tables · chunks      xbrl_facts      │
             └───────┬───────────────────────┬─────────────────────┘
-       LLM extract  │ (Gemini, validated     │ embed (bge-small, CPU)
+       LLM extract  │ (Claude, validated     │ embed (bge-small, CPU)
        + normalise  │  with Pydantic, cached) │ + BM25 index
             ┌───────▼────────────┐   ┌──────▼──────────────────┐
             │ GOLD: brsr_metrics │   │ Qdrant (local) + BM25   │
@@ -118,7 +118,7 @@ Mixed (routed to both, then combined):
                          Streamlit UI  ·  eval/ reports
 ```
 
-**Stack:** Python 3.12, uv, Delta tables via `deltalake` (delta-rs) queried with DuckDB through `pyarrow` (pinned, D005), Docling for PDF parsing (PyMuPDF kept for comparison, D006), Pydantic v2, Gemini through the `google-genai` SDK behind a client that can swap providers, `sentence-transformers` (bge-small-en-v1.5), Qdrant in local mode, `bm25s`, a small cross-encoder reranker (ms-marco-MiniLM), Streamlit, pytest, ruff, GitHub Actions.
+**Stack:** Python 3.12, uv, Delta tables via `deltalake` (delta-rs) queried with DuckDB through `pyarrow` (pinned, D005), Docling for PDF parsing (PyMuPDF kept for comparison, D006), Pydantic v2, Claude through the `anthropic` SDK (D007) behind a client that can swap providers, `sentence-transformers` (bge-small-en-v1.5), Qdrant in local mode, `bm25s`, a small cross-encoder reranker (ms-marco-MiniLM), Streamlit, pytest, ruff, GitHub Actions.
 
 **Why Delta on a laptop:** it's the same bronze/silver/gold pattern as production Databricks, running locally. That makes the step from this project to work at Tibil or ABG obvious.
 
@@ -139,11 +139,13 @@ Mixed (routed to both, then combined):
 | metric_code | str | e.g. `ghg_scope1_tco2e` |
 | value_raw | str | Exactly as written in the filing |
 | unit_raw | str | |
-| value_norm | float | Converted to the canonical unit |
+| value_norm | float | Converted to the canonical unit; empty for text metrics and "NA" |
+| value_text | str | Text metrics only, e.g. assurance provider (D010) |
 | unit_norm | str | Canonical unit for that metric |
-| source_page | int | Required |
-| method | str | `xbrl`, `llm`, or `llm+xbrl_verified` |
-| confidence | float | Model or rule confidence |
+| source_page | int | Required; for calculated values, the numerator's page |
+| input_pages | list[int] | Pages of every input to a calculated value (D010) |
+| method | str | `llm` or `derived`; XBRL never supplies a value (D010) |
+| confidence | float | Rule score, not a probability: 1.0 if the value is in a table cell on that page, 0.7 if only in its text (D010) |
 | prompt_version | str | For reproducibility |
 
 **Metrics (~25):** Scope 1, Scope 2, GHG intensity per ₹ crore of turnover; total energy (GJ), % renewable, energy intensity; water withdrawal, consumption, discharge (kL), water intensity; waste generated, recovered, disposed (t); permanent employees (male/female/total), % women, % differently abled; employee turnover rate; LTIFR, fatalities; consumer complaints received/pending; CSR spend; assurance provider and assurance type.
@@ -169,8 +171,8 @@ Mixed (routed to both, then combined):
 1. **Parser:** PyMuPDF vs Docling on BRSR tables. Measure on 3 filings; don't assume. *Decided 2026-11-24: Docling (D006): equal recall, 17/19 vs 10/19 table rows intact, ~9× slower.*
 2. **Granularity:** extract per section (e.g. the Principle 6 environment section), not the whole document at once. Smaller context gives better accuracy and costs less.
 3. **Unit normalisation is done in code, not by the LLM.** The LLM returns the raw value and unit; deterministic rules convert them. *(Same principle as the Safety platform: the LLM extracts, rules decide, so the result is auditable.)*
-4. **Boundary:** extract both standalone and consolidated figures when present, and default comparisons to standalone. *Open: most IT filings report only consolidated (see `next.md`); decide in M2.*
-5. **Provider abstraction:** Gemini by default; Ollama (local) or Bedrock as fallbacks through one interface.
+4. **Boundary:** *Decided 2026-12-01 (D008): store the basis each filing declares, show it in comparisons and warn when it's mixed.* The original plan was to extract both and default to standalone.
+5. **Provider abstraction:** one interface for every LLM call. *Decided 2026-12-01: Claude is the only provider built in M2 (D007); Gemini and others are parked in `next.md`.*
 6. **When XBRL and the LLM disagree:** treat XBRL as the truth for evaluation; log the disagreement as an evaluation finding, don't hide it.
 
 ## 9. Risks
@@ -178,7 +180,7 @@ Mixed (routed to both, then combined):
 | Risk | Mitigation |
 |---|---|
 | NSE blocks automated downloads | Download the filings and their XBRL by hand (24 + 24 in the corpus); keep URLs in the manifest |
-| Gemini free-tier rate limits | Cache responses, process in batches with backoff, extract per section |
+| LLM cost overruns | Cache responses, log cost per call, stop before a call could exceed the cap (D007) |
 | Docling is slow on CPU | Run it once, keep silver output in Delta, never parse the same file twice. *Measured: 2.08 h for 24 filings / 1,688 pages; re-run is a no-op.* |
 | BRSR table layouts differ between companies | Evaluation per field shows where; add few-shot examples for the worst fields |
 | Scope creeps past 4 weeks | This brief's out-of-scope list is binding; new ideas go in `docs/next.md` |

@@ -96,3 +96,73 @@ Every miss shared by both parsers was checked by hand and is a PDF/XBRL disagree
 **Why.** Row integrity is what extraction depends on, and PyMuPDF fails silently on line-less tables. Docling costs ~9× the CPU time, but parsing is a one-off: silver output is keyed by file sha256 + parser version, so unchanged filings are never reparsed. Option 3 would be faster but needs a reliable "has no grid lines" test that we haven't measured; noted in `next.md`.
 
 **Findings along the way.** PyMuPDF's `Table.extract()` garbles BRSR cells ("20,494.8" → "204948 , ."); reading each cell with `page.get_text(clip=cell)` fixes it, and the version string carries `-cellclip`. Docling logs occasional dropped cells and discarded table structures on Bank of Baroda; M2 extraction must keep `source_page` so those can be traced. The parser options are part of `parser_version`, so changing them invalidates silver output.
+
+---
+
+## D007 — Low-cost Claude API instead of a free-tier LLM (M2, 2026-12-01)
+
+**Context.** The brief required free-tier LLMs, with Gemini as the default. In the part of the AI Studio limits page we saw, the only usable text model (Gemini 4 Hydrogen) allowed 20 requests a day. The Flash and Flash-Lite text rows weren't in view. M2 needs 96 calls (24 filings × 4 sections), so 20 a day means at least 5 days before retries or prompt changes, with 10 days to the ship date. Harsh bought $5 of Anthropic credit and accepted that the project need not be fully free.
+
+**Options.** Estimates for 96 calls, assuming about 20K input and 3K output tokens each (including thinking), with no retries. Prices are from Anthropic reference material dated 2026-11-03.
+
+| Option | Estimated cost | Limit |
+|---|---|---|
+| Gemini 4 Hydrogen, free tier | $0 | 20 requests/day: at least 5 days |
+| **Claude Haiku 5.5** ($0.10 / $0.50 per 1M input / output tokens, prompts up to 100K tokens) | about $0.35 | credit balance |
+| Claude Sonnet 5.5 ($2 / $10) | about $6.70 | over the $5 balance |
+| Claude Opus 5.5 ($4 / $20) | about $13.40 | over the $5 balance |
+
+**Choice.** Claude through the official `anthropic` SDK, starting with Haiku 5.5. The pilot runs the same 12 calls on Haiku and Sonnet. It compares valid output, values found on the cited page, and metrics found, but not XBRL accuracy, so the M3 baseline isn't tuned on its own answer key. Only the Claude provider is built in M2.
+
+**Cost control.** The client logs the cost of every call and keeps a running total across runs. Before each call it works out the most that call could cost, and stops if that could take the total past $3, retries included.
+
+**Trade-off.** The project is no longer free to run from scratch. Re-running from the saved cache still makes no calls and costs nothing. Haiku's accuracy on these tables hasn't been measured yet, and the costs above are estimates; the pilot will replace them.
+
+---
+
+## D008 — Store the boundary each filing declares (M2, 2026-12-01)
+
+**Context.** The brief planned to extract standalone and consolidated figures and default comparisons to standalone. Each of the 23 plain XBRL files declares one basis. TCS, Infosys, Tech Mahindra, Persistent and LTM report consolidated; Coforge and all six banks report standalone (D003).
+
+**Options.** (1) Default to standalone, which drops five of the six IT companies. (2) Extract both, although filings declare one. (3) Store the declared basis and show it.
+
+**Choice.** Option 3: one boundary per filing, read from its PDF. Comparisons show the basis and warn when it's mixed.
+
+**Why.** It keeps all 12 companies and doesn't hide the mismatch. Bank comparisons are like for like; IT comparisons that include Coforge are mixed and get the warning.
+
+---
+
+## D009 — Add a request hash to the LLM cache key (M2, 2026-12-01)
+
+**Context.** The cache key was (file hash, section, prompt_version, model). The file hash covers the PDF, not the text we send. If the section finder's page range or the text clean-up changes, the key stays the same and the old answer comes back.
+
+**Options.** (1) Keep the four parts and bump `prompt_version` by hand after any input change. (2) Add a hash of the full request: prompt, input text, output schema and settings.
+
+**Choice.** Option 2.
+
+**Why.** Option 1 fails silently when someone forgets. With the hash, any change to the request misses the cache, and an unchanged request still makes no new call. The four readable parts stay in the key so entries are easy to trace.
+
+---
+
+## D010 — Gold columns, and XBRL stays out of gold values (M2, 2026-12-01)
+
+**Context.** The brief's gold table has nowhere to put text values or the pages behind a calculated value. It also allows `xbrl` as a method, while CLAUDE.md says XBRL is the answer key and not an input to extraction.
+
+**Choice.**
+- Add `value_text` for text metrics such as the assurance provider.
+- Add `input_pages`, and the method `derived`, for calculated values. Their `source_page` is the numerator's page.
+- `confidence` is a rule score: 1.0 if the value is in a stored table cell on the cited page, 0.7 if it's only in the page text. It isn't a probability, and it isn't the model's own estimate.
+- A value that isn't on the cited page is logged and doesn't reach gold.
+- M2 writes only `llm` and `derived` rows. M3 can record whether a row matches XBRL, but never replaces its value.
+
+**Why.** If XBRL supplied gold values, scoring gold against XBRL would mean nothing. The page check catches invented values. It can't catch a real number taken from the wrong row or the previous-year column, so M3 counts those separately.
+
+---
+
+## D011 — Read "MtCO2e" as tonnes (M2, 2026-12-01; PDF check pending)
+
+**Context.** 13 of the 23 plain XBRL files use the unit `MtCO2e`, and 13 use `tCO2e` (some files define both). `MtCO2e` usually means megatonnes, but Infosys reports FY 2024-25 Scope 2 as 38,586 `MtCO2e`. Read as megatonnes, that's 38.6 billion tonnes.
+
+**Choice.** Treat `MtCO2e` as metric tonnes for this corpus. Keep `unit_raw` as printed, and flag the affected rows.
+
+**Still to do.** Check the PDFs that print this label before adding the rule to `units.py` (M2 step 3). Outside this corpus, the rule could be wrong by a factor of a million, so the flag stays.

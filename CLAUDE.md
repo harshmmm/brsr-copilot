@@ -3,14 +3,14 @@
 Context for Claude Code. Read `docs/brief.md` first: it has the problem, scope, metrics and milestones.
 
 ## What this is
-A local, free-to-run copilot over SEBI BRSR sustainability filings (IT and banking companies, FY 2024-25 and 2025-26):
+A local, low-cost copilot over SEBI BRSR sustainability filings (IT and banking companies, FY 2024-25 and 2025-26):
 PDF and XBRL → bronze/silver/gold Delta tables → LLM extraction of ~25 metrics, each with its source page → hybrid RAG with citations → a router that sends questions to SQL, RAG or both → Streamlit UI. Every stage has an evaluation.
 
 This is a **portfolio project for Data+AI engineering interviews**. Code quality, measured results and clearly recorded decisions matter more than feature count.
 
 ## Constraints
-- Runs on a laptop CPU. No GPU, no paid APIs, no Docker requirement.
-- Default LLM: Gemini free tier via `google-genai`. Every LLM call goes through `src/brsr/llm/client.py`.
+- Runs on a laptop CPU. No GPU, no Docker requirement. Paid LLM calls are allowed but must stay low-cost (D007): M2 is capped at $3, enforced in the client.
+- Default LLM: Claude through the `anthropic` SDK, starting with Haiku 5.5 (D007). Every LLM call goes through `src/brsr/llm/client.py`.
 - Ask before adding a dependency that isn't listed in the brief's stack.
 
 ## Layout (target)
@@ -49,7 +49,7 @@ tests/
 - **The LLM extracts; code decides.** The LLM returns `value_raw`, `unit_raw` and `source_page`. Unit conversion and derived values (intensities, percentages) happen in `units.py` with unit tests.
 - **Every gold value has a `source_page`.** No page, no row.
 - **Validate all LLM output with Pydantic.** On failure, retry once with the validation error included in the prompt, then log the failure and move on.
-- **Cache LLM responses** keyed by (file hash, section, prompt_version, model). Re-running the pipeline must make zero new calls.
+- **Cache LLM responses** keyed by (file hash, section, prompt_version, model, request hash); the request hash covers the prompt, input text, output schema and settings (D009). Re-running the pipeline must make zero new calls.
 - **Version prompts** as files in `extract/prompts/` with a `prompt_version` constant; store the version on every gold row.
 - **Make every stage idempotent:** re-running a stage overwrites its own output partition and never duplicates rows.
 - **Never edit `eval/gold_labels/` or test sets to make a score go up.** If a label is wrong, fix it in a separate commit with a reason.

@@ -6,7 +6,7 @@ A local copilot over SEBI BRSR sustainability filings: PDF and XBRL → bronze/s
 
 ```sh
 uv sync
-cp .env.example .env   # add your GEMINI_API_KEY
+cp .env.example .env   # add your ANTHROPIC_API_KEY (only needed for LLM steps)
 ```
 
 ## Adding filings
